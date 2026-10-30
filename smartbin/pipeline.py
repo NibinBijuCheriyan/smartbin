@@ -253,6 +253,7 @@ class SmartbinPipeline:
                 # Run second-stage refinement using EfficientNet-B0
                 if self._refiner is not None and detections:
                     from smartbin.refiner import UNSUPPORTED_REFINER_CLASSES
+                    from smartbin.taxonomy import is_abstention
                     refined_detections = []
                     for det in detections:
                         # Skip refiner for classes not supported by EfficientNet (glass, e-waste)
@@ -280,7 +281,7 @@ class SmartbinPipeline:
                             crop = frame[y1:y2, x1:x2]
                             ref_class, ref_conf, ref_class_id = self._refiner.classify(crop)
 
-                            if ref_conf >= self._config.refiner.confidence_threshold and ref_class.lower() != "none":
+                            if ref_conf >= self._config.refiner.confidence_threshold and not is_abstention(ref_class):
                                 if ref_class.lower() != det.class_name.lower():
                                     logger.info(
                                         "Refiner overridden label for track %d: YOLO '%s' (conf=%.2f) -> Refiner '%s' (conf=%.2f)",
@@ -291,7 +292,7 @@ class SmartbinPipeline:
                                         ref_conf,
                                     )
                                 det = det.with_refinement(ref_class, ref_conf, ref_class_id)
-                            elif ref_class.lower() == "none" and det.class_name.lower() != "none" and ref_conf >= self._config.refiner.confidence_threshold:
+                            elif is_abstention(ref_class) and not is_abstention(det.class_name) and ref_conf >= self._config.refiner.confidence_threshold:
                                 logger.warning(
                                     "Refiner disagreement: refiner predicted 'none' (conf=%.2f) "
                                     "for YOLO detection '%s' (conf=%.2f)",

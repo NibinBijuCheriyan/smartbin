@@ -1,0 +1,160 @@
+{
+  "model_name": "FP32",
+  "accuracy": 0.43698016634676906,
+  "macro_precision": 0.25915953937044406,
+  "macro_recall": 0.2073818985499196,
+  "macro_f1": 0.2132879625692455,
+  "macro_average_support_classes": [
+    "plastic",
+    "paper",
+    "metal",
+    "glass",
+    "other",
+    "unknown"
+  ],
+  "expected_calibration_error": 0.39412415243079857,
+  "routing_coverage": 0.872680742162508,
+  "routing_precision": 0.500733137829912,
+  "total_samples": 1563,
+  "correct": 683,
+  "confusion_matrix": [
+    [
+      218,
+      64,
+      22,
+      0,
+      19,
+      0,
+      70
+    ],
+    [
+      292,
+      425,
+      16,
+      0,
+      13,
+      0,
+      91
+    ],
+    [
+      102,
+      47,
+      40,
+      0,
+      8,
+      0,
+      23
+    ],
+    [
+      1,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+    ],
+    [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+    ],
+    [
+      7,
+      22,
+      1,
+      0,
+      4,
+      0,
+      15
+    ],
+    [
+      42,
+      18,
+      3,
+      0,
+      0,
+      0,
+      0
+    ]
+  ],
+  "per_class": {
+    "plastic": {
+      "support": 393,
+      "tp": 218,
+      "fp": 444,
+      "fn": 175,
+      "tn": 726,
+      "precision": 0.3293051359516616,
+      "recall": 0.55470737913486,
+      "f1": 0.4132701421800947
+    },
+    "paper": {
+      "support": 837,
+      "tp": 425,
+      "fp": 151,
+      "fn": 412,
+      "tn": 575,
+      "precision": 0.7378472222222222,
+      "recall": 0.5077658303464755,
+      "f1": 0.6015569709837225
+    },
+    "metal": {
+      "support": 220,
+      "tp": 40,
+      "fp": 42,
+      "fn": 180,
+      "tn": 1301,
+      "precision": 0.4878048780487805,
+      "recall": 0.18181818181818182,
+      "f1": 0.26490066225165565
+    },
+    "glass": {
+      "support": 1,
+      "tp": 0,
+      "fp": 0,
+      "fn": 1,
+      "tn": 1562,
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0
+    },
+    "organic_waste": {
+      "support": 0,
+      "tp": 0,
+      "fp": 44,
+      "fn": 0,
+      "tn": 1519,
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0
+    },
+    "other": {
+      "support": 49,
+      "tp": 0,
+      "fp": 0,
+      "fn": 49,
+      "tn": 1514,
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0
+    },
+    "unknown": {
+      "support": 63,
+      "tp": 0,
+      "fp": 199,
+      "fn": 63,
+      "tn": 1301,
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0
+    }
+  },
+  "mean_latency_ms": 31.113167498402344,
+  "p50_latency_ms": 28.923900000108915,
+  "p95_latency_ms": 46.94444999990992
+}

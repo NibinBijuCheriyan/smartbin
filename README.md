@@ -199,6 +199,16 @@ python train_waste_model.py --device cuda:0 --epochs 50 --patience 10 --allow-pa
 
 # Audit dataset distribution and label integrity
 python audit_dataset.py
+
+# Build and audit deployment-style classifier crops
+python scripts/build_classifier_crops.py --dataset-root full_test_dataset_annotations --output data/classifier_deployment_test
+python scripts/audit_classifier_dataset.py data/classifier_deployment_test
+
+# Run the corrected FP32 classifier benchmark
+python scripts/evaluate_classifier.py --dataset-dir data/classifier_deployment_test --fp32-only --output-dir evaluation_report/classifier_deployment_baseline
+
+# Check whether all seven classifier classes have enough independent samples
+python scripts/check_classifier_readiness.py data/classifier_dataset
 ```
 
 Features of the training script:

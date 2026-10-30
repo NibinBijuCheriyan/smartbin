@@ -19,8 +19,8 @@ from typing import Dict, List, Tuple
 import cv2
 import numpy as np
 
-from smartbin.config import RefinerConfig
 from smartbin.refiner import WasteClassifier
+from smartbin.taxonomy import TARGET_CLASSIFIER_CLASSES, canonicalize_label
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s")
 logger = logging.getLogger(__name__)
@@ -32,9 +32,10 @@ DATASET_CLASS_MAP = {
     "paper": "paper",
     "cardboard": "paper",
     "metal": "metal",
-    "trash": "organic_waste",
+    "trash": "other",
     "organic": "organic_waste",
-    "none": "none",
+    "none": "unknown",
+    "unknown": "unknown",
 }
 
 
@@ -83,6 +84,8 @@ def evaluate_classifier(
 
     for crop, true_label in crops_and_labels:
         pred_label, conf, _ = classifier.classify(crop)
+        pred_label = canonicalize_label(pred_label)
+        true_label = canonicalize_label(true_label)
 
         if true_label not in class_stats:
             class_stats[true_label] = {"tp": 0, "fp": 0, "fn": 0, "total": 0}
@@ -111,7 +114,8 @@ def evaluate_classifier(
 
     recalls, precisions, f1s = [], [], []
 
-    for cls_name, stats in sorted(class_stats.items()):
+    for cls_name in TARGET_CLASSIFIER_CLASSES:
+        stats = class_stats.get(cls_name, {"tp": 0, "fp": 0, "fn": 0, "total": 0})
         if stats["total"] == 0 and stats["fp"] == 0:
             continue
         tp, fp, fn = stats["tp"], stats["fp"], stats["fn"]
