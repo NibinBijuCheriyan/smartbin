@@ -1,8 +1,11 @@
 """Canonical class contract shared by training, evaluation, and inference.
 
-The deployed EfficientNet artifact is a legacy five-output model.  New models
-should use ``TARGET_CLASSIFIER_CLASSES`` so that every routing class is
-represented and abstention is explicit.
+Unified 5-class taxonomy for the Cashcrow Smartbin pipeline:
+plastic, paper, metal, glass, organic.
+
+The deployed EfficientNet TFLite model uses a legacy vocabulary
+(plastic, paper, metal, organic_waste, none) — the ``LABEL_ALIASES``
+map ensures its outputs are canonicalized to the 5-class contract.
 """
 
 from __future__ import annotations
@@ -15,14 +18,14 @@ ROUTING_CLASSES = (
     "paper",
     "metal",
     "glass",
-    "organic_waste",
-    "other",
+    "organic",
 )
 
 UNKNOWN_CLASS = "unknown"
 TARGET_CLASSIFIER_CLASSES = ROUTING_CLASSES + (UNKNOWN_CLASS,)
 
-# Output order baked into the currently deployed TFLite model.
+# Output order baked into the legacy 5-class EfficientNet TFLite model.
+# This model does NOT support ``glass``; detections of glass skip the refiner.
 LEGACY_MODEL_CLASSES = (
     "plastic",
     "paper",
@@ -31,15 +34,29 @@ LEGACY_MODEL_CLASSES = (
     "none",
 )
 
+# Output order baked into the 6-class Hailo / ONNX EfficientNet-B0 classifier.
+HAILO_6CLASS_MODEL_CLASSES = (
+    "Glass",
+    "Metal",
+    "none",
+    "Organic",
+    "Paper",
+    "Plastic",
+)
+
 LABEL_ALIASES = {
+    # Paper variants
     "cardboard": "paper",
-    "organic": "organic_waste",
-    "organic waste": "organic_waste",
-    "food_waste": "organic_waste",
-    "food waste": "organic_waste",
-    "trash": "other",
-    "e-waste": "other",
-    "e_waste": "other",
+    # Organic variants — legacy model outputs "organic_waste"
+    "organic_waste": "organic",
+    "organic waste": "organic",
+    "food_waste": "organic",
+    "food waste": "organic",
+    # Catch-all / removed classes → unknown
+    "other": UNKNOWN_CLASS,
+    "trash": UNKNOWN_CLASS,
+    "e-waste": UNKNOWN_CLASS,
+    "e_waste": UNKNOWN_CLASS,
     "background": UNKNOWN_CLASS,
     "empty": UNKNOWN_CLASS,
     "none": UNKNOWN_CLASS,

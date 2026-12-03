@@ -36,6 +36,24 @@ from smartbin.trigger import BaseTrigger, create_trigger
 logger = logging.getLogger(__name__)
 
 
+def expand_crop_bbox(
+    bbox: tuple[float, float, float, float],
+    frame_width: int,
+    frame_height: int,
+    padding_fraction: float,
+) -> tuple[int, int, int, int]:
+    """Expand a detector box by a bounded fraction for classifier context."""
+    x1, y1, x2, y2 = bbox
+    pad_x = max(0.0, x2 - x1) * max(0.0, padding_fraction)
+    pad_y = max(0.0, y2 - y1) * max(0.0, padding_fraction)
+    return (
+        max(0, int(x1 - pad_x)),
+        max(0, int(y1 - pad_y)),
+        min(frame_width, int(x2 + pad_x)),
+        min(frame_height, int(y2 + pad_y)),
+    )
+
+
 class SmartbinPipeline:
     """
     Main pipeline orchestrator for the Smartbin waste detection system.
@@ -241,6 +259,33 @@ class SmartbinPipeline:
             try:
                 detections = self._detector.detect(frame, crop_roi=crop_roi)
 
+                # In 100DOH localizer mode, separate "hand" detections (supporting
+                # localization evidence) from "held_object" candidate ROIs so hands
+                # are never sent to the waste classifier or voter.
+                if self._config.model.localizer_mode and detections:
+                    hand_dets = [d for d in detections if d.class_name.lower() == "hand"]
+                    detections = [d for d in detections if d.class_name.lower() != "hand"]
+                    if hand_dets and not hands:
+                        from smartbin.hand_tracker import HandDetection, associate_hands_and_objects
+                        yolo_hands = [
+                            HandDetection(
+                                hand_id=hd.track_id if hd.track_id >= 0 else idx,
+                                bbox=tuple(int(v) for v in hd.bbox),
+                                center=(
+                                    (hd.bbox[0] + hd.bbox[2]) / 2.0,
+                                    (hd.bbox[1] + hd.bbox[3]) / 2.0,
+                                ),
+                                confidence=hd.confidence,
+                            )
+                            for idx, hd in enumerate(hand_dets)
+                        ]
+                        self._current_hands = yolo_hands
+                        detections = associate_hands_and_objects(
+                            yolo_hands,
+                            detections,
+                            max_dist_px=self._config.hand_tracking.max_hand_distance_px,
+                        )
+
                 # Associate hands and objects if hand tracking active
                 if self._hand_tracker is not None and hands:
                     from smartbin.hand_tracker import associate_hands_and_objects
@@ -252,12 +297,13 @@ class SmartbinPipeline:
 
                 # Run second-stage refinement using EfficientNet-B0
                 if self._refiner is not None and detections:
-                    from smartbin.refiner import UNSUPPORTED_REFINER_CLASSES
                     from smartbin.taxonomy import is_abstention
+                    is_locator = self._config.model.localizer_mode or self._config.model.class_agnostic
                     refined_detections = []
                     for det in detections:
-                        # Skip refiner for classes not supported by EfficientNet (glass, e-waste)
-                        if det.class_name.lower() in UNSUPPORTED_REFINER_CLASSES:
+                        # In standard waste-YOLO mode, skip classes not in the loaded
+                        # classifier vocabulary (e.g., glass on legacy 5-class TFLite).
+                        if not is_locator and not self._refiner.supports_class(det.class_name):
                             logger.debug(
                                 "Skipping refiner for class '%s' (not in classifier vocabulary)",
                                 det.class_name,
@@ -265,17 +311,20 @@ class SmartbinPipeline:
                             refined_detections.append(det)
                             continue
 
-                        if self._config.model.class_agnostic:
-                            logger.info(
-                                "Class-agnostic box candidate [track %d, YOLO '%s'] sent to EfficientNet refiner",
+                        if is_locator:
+                            logger.debug(
+                                "Locator box candidate [track %d, YOLO '%s'] sent to EfficientNet refiner",
                                 det.track_id,
                                 det.class_name,
                             )
 
                         # Extract bounding box crop
-                        x1, y1, x2, y2 = map(int, det.bbox)
-                        x1, y1 = max(0, x1), max(0, y1)
-                        x2, y2 = min(frame.shape[1], x2), min(frame.shape[0], y2)
+                        x1, y1, x2, y2 = expand_crop_bbox(
+                            det.bbox,
+                            frame_width=frame.shape[1],
+                            frame_height=frame.shape[0],
+                            padding_fraction=self._config.refiner.crop_padding_fraction,
+                        )
 
                         if x2 > x1 and y2 > y1:
                             crop = frame[y1:y2, x1:x2]
@@ -292,6 +341,8 @@ class SmartbinPipeline:
                                         ref_conf,
                                     )
                                 det = det.with_refinement(ref_class, ref_conf, ref_class_id)
+                                refined_detections.append(det)
+                                continue
                             elif is_abstention(ref_class) and not is_abstention(det.class_name) and ref_conf >= self._config.refiner.confidence_threshold:
                                 logger.warning(
                                     "Refiner disagreement: refiner predicted 'none' (conf=%.2f) "
@@ -301,7 +352,11 @@ class SmartbinPipeline:
                                     det.confidence,
                                 )
 
-                        refined_detections.append(det)
+                        # In localizer_mode, unrefined "held_object" boxes (or 'none'
+                        # abstentions) are not valid waste categories — drop them
+                        # instead of feeding "held_object" to the voter.
+                        if not self._config.model.localizer_mode:
+                            refined_detections.append(det)
                     detections = refined_detections
 
                 self._current_detections = detections

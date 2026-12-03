@@ -34,6 +34,7 @@ class ModelConfig:
     min_box_aspect_ratio: float = 0.1
     max_box_aspect_ratio: float = 10.0
     class_agnostic: bool = False
+    localizer_mode: bool = False
 
     def get_confidence_threshold(self, class_name: str) -> float:
         """Return the confidence threshold for a given class name.
@@ -134,6 +135,13 @@ class RefinerConfig:
     model_path: str = "cashcrow-classification-model/efficientnet_b0_224_5class_int8/models/waste_classifier_fp32.tflite"
     classes_path: str = "cashcrow-classification-model/efficientnet_b0_224_5class_int8/classes.json"
     confidence_threshold: float = 0.25
+    # Fraction of the detector box dimensions retained as context on every
+    # side of the crop. Validated on held-out detector crops; keeps shape and
+    # nearby material cues that are lost by a tight crop.
+    crop_padding_fraction: float = 0.15
+    # Crop preprocessing mode: "stretch" (legacy TFLite) or "letterbox"
+    # (aspect-ratio-preserving zero-padding required by 6-class Hailo/ONNX model).
+    preprocess_mode: str = "stretch"
 
 
 @dataclass(frozen=True)
@@ -284,6 +292,12 @@ def build_arg_parser() -> argparse.ArgumentParser:
         help="Run YOLO as a class-agnostic object locator (bypass allowed_classes filter, "
              "let the EfficientNet refiner do waste classification on crops)",
     )
+    parser.add_argument(
+        "--localizer",
+        action="store_true",
+        default=False,
+        help="Run YOLO in 100DOH localizer mode (hand + held_object -> EfficientNet refiner)",
+    )
     return parser
 
 
@@ -339,6 +353,7 @@ def load_config(argv: Optional[list] = None) -> SmartbinConfig:
     log_lvl = args.log_level if args.log_level is not None else cfg.logging.level
 
     class_agnostic = args.class_agnostic or cfg.model.class_agnostic
+    localizer_mode = args.localizer or cfg.model.localizer_mode
 
     cfg = SmartbinConfig(
         model=ModelConfig(
@@ -351,6 +366,7 @@ def load_config(argv: Optional[list] = None) -> SmartbinConfig:
             min_box_aspect_ratio=cfg.model.min_box_aspect_ratio,
             max_box_aspect_ratio=cfg.model.max_box_aspect_ratio,
             class_agnostic=class_agnostic,
+            localizer_mode=localizer_mode,
         ),
         trigger=cfg.trigger,
         buffer=cfg.buffer,
