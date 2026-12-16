@@ -6,32 +6,29 @@
 # ============================================================================
 
 model:
-  # Path to YOLO weights. Replace with fine-tuned waste model when available.
+  # Path to YOLO weights. Uses the 100DOH YOLOv8s hand + held_object localizer.
   # Accepts any Ultralytics-compatible format: .pt, .onnx, .engine (TensorRT).
-  weights: "best.pt"
+  weights: "data set 4/YOLO-localiser/100DOH_YOLOv8s/weights/best.pt"
 
   # Per-class minimum detection confidence. Detections below the class's
   # threshold are discarded before they enter the tracking/voting pipeline.
-  # Use a higher threshold for visually incoherent classes (e.g. "other").
   confidence_threshold:
+    hand: 0.35
+    held_object: 0.35
     plastic: 0.40
     paper: 0.40
     metal: 0.40
     glass: 0.40
-    other: 0.55
+    organic: 0.40
 
   # Inference device. "auto" lets Ultralytics pick (CUDA if available, else CPU).
   # Explicit options: "cpu", "cuda:0", "0" (GPU index).
   device: "auto"
 
-  # Only these model classes are allowed into tracking/voting. This prevents
-  # generic COCO outputs like "person" from becoming bin decisions.
+  # Only these model classes are allowed into tracking/voting.
   allowed_classes:
-    - plastic
-    - paper
-    - metal
-    - glass
-    - other
+    - hand
+    - held_object
 
   # Lightweight geometry filters for obvious false positives.
   min_box_area_fraction: 0.0005
@@ -42,6 +39,9 @@ model:
   # Run detector in class-agnostic mode (bypasses allowed_classes filter).
   # Useful when using generic pretrained models (e.g. COCO yolo11n.pt) as object locators.
   class_agnostic: false
+
+  # Enable 100DOH localizer mode (hand + held_object -> second-stage classifier).
+  localizer_mode: true
 
 trigger:
   # Trigger method. Only "frame_diff" is implemented; future options include
@@ -152,15 +152,21 @@ webhook:
   max_retries: 3
 
 refiner:
-  # Second-stage classification head using EfficientNet-B0 FP32 TFLite model.
-  # Overrides YOLO's classification label for detected waste bounding box crops.
+  # Second-stage classification head using 6-class EfficientNet-B0 ONNX model
+  # (Glass, Metal, none, Organic, Paper, Plastic).
   enabled: true
 
-  # Path to TFLite model weights file (.tflite)
-  model_path: "cashcrow-classification-model/efficientnet_b0_224_5class_int8/models/waste_classifier_fp32.tflite"
+  # Path to classifier model weights (.onnx or .tflite)
+  model_path: "data set 4/YOLO-localiser/Classifier/Cashcrow_Hailo_Waste_Classifier/source_model/waste_classifier_hailo_fp32.onnx"
 
   # Path to classes.json file mapping class indices to names
-  classes_path: "cashcrow-classification-model/efficientnet_b0_224_5class_int8/classes.json"
+  classes_path: "data set 4/YOLO-localiser/Classifier/Cashcrow_Hailo_Waste_Classifier/classes.json"
 
   # Refiner confidence threshold
   confidence_threshold: 0.25
+
+  # Preserve 15% of the detection box dimensions as context around each crop.
+  crop_padding_fraction: 0.15
+
+  # Aspect-ratio-preserving letterbox resize with centered black padding (224x224).
+  preprocess_mode: "letterbox"

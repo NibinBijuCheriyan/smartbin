@@ -33,18 +33,22 @@ from smartbin.pipeline import SmartbinPipeline
 
 logger = logging.getLogger("smartbin")
 
-# The 7 waste classes the Smartbin pipeline expects.
+# The 5 waste classes the Smartbin pipeline expects in waste-YOLO mode.
 EXPECTED_WASTE_CLASSES: Set[str] = {
-    "plastic", "paper", "metal", "glass", "e-waste", "organic", "other"
+    "plastic", "paper", "metal", "glass", "organic"
 }
+
+# The 2 classes expected in 100DOH hand + held_object localizer mode.
+EXPECTED_LOCALIZER_CLASSES: Set[str] = {"hand", "held_object"}
 
 
 def validate_model_classes(
     weights_path: str,
     allow_generic: bool = False,
+    localizer_mode: bool = False,
 ) -> bool:
     """
-    Check whether the configured model weights contain the expected 7 waste
+    Check whether the configured model weights contain the expected 5 waste
     classes. Returns True if validation passes, False otherwise.
 
     If the model contains generic COCO classes instead of waste classes, this
@@ -75,6 +79,15 @@ def validate_model_classes(
     if not model_classes:
         logger.warning("Model has no class names — cannot validate.")
         return True
+
+    if localizer_mode:
+        lowered = {str(c).lower() for c in model_classes}
+        if EXPECTED_LOCALIZER_CLASSES.issubset(lowered):
+            logger.info(
+                "Localizer model class validation PASSED: %s found.",
+                sorted(EXPECTED_LOCALIZER_CLASSES),
+            )
+            return True
 
     # Check if the model contains our expected waste classes
     waste_classes_present = EXPECTED_WASTE_CLASSES & model_classes
@@ -195,6 +208,7 @@ def _apply_weight_fallbacks(config):
             min_box_aspect_ratio=config.model.min_box_aspect_ratio,
             max_box_aspect_ratio=config.model.max_box_aspect_ratio,
             class_agnostic=new_class_agnostic,
+            localizer_mode=False if new_weights == "yolo11n.pt" else config.model.localizer_mode,
         ),
         trigger=config.trigger,
         buffer=config.buffer,
@@ -227,9 +241,13 @@ def main() -> None:
         logger.info("Cashcrow Smartbin — Starting pipeline")
         logger.info("=" * 60)
         logger.info("Model weights:   %s", config.model.weights)
+        logger.info("Localizer mode:  %s", config.model.localizer_mode)
         logger.info("Class-agnostic:  %s", config.model.class_agnostic)
         logger.info("Video source:    %s", config.camera.source)
-        logger.info("Confidence:      %.2f", config.model.confidence_threshold)
+        if isinstance(config.model.confidence_threshold, (int, float)):
+            logger.info("Confidence:      %.2f", config.model.confidence_threshold)
+        else:
+            logger.info("Confidence:      %s", config.model.confidence_threshold)
         logger.info("Hand tracking:   %s (ROI crop: %s)", config.hand_tracking.enabled, config.hand_tracking.roi_crop_enabled)
         logger.info("Refiner:         %s", "enabled" if config.refiner.enabled else "disabled")
         logger.info("Window size:     %d frames", config.buffer.active_window_size)
@@ -240,6 +258,7 @@ def main() -> None:
         if not validate_model_classes(
             config.model.weights,
             allow_generic=config.allow_generic_model,
+            localizer_mode=config.model.localizer_mode,
         ):
             sys.exit(1)
 
